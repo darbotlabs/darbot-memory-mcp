@@ -7,7 +7,18 @@ public record ConversationTurn
 {
     public required string ConversationId { get; init; }
     public required int TurnNumber { get; init; }
-    public required DateTime UtcTimestamp { get; init; }
+    public DateTime UtcTimestamp { get; init; } = DateTime.UtcNow;
+    public DateTime? Timestamp
+    {
+        get => UtcTimestamp == default ? null : UtcTimestamp;
+        init
+        {
+            if (value.HasValue)
+            {
+                UtcTimestamp = value.Value.ToUniversalTime();
+            }
+        }
+    }
     public required string Prompt { get; init; }
     public required string Model { get; init; }
     public required string Response { get; init; }

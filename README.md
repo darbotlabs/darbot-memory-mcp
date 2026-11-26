@@ -92,6 +92,16 @@ cd darbot-memory-mcp
 dotnet run --project src/Darbot.Memory.Mcp.Api
 ```
 
+For a build-server service, publish outside the checkout and set an absolute
+storage root:
+
+```bash
+dotnet publish src/Darbot.Memory.Mcp.Api/Darbot.Memory.Mcp.Api.csproj -c Release -o T:\darbot-memory-mcp-published
+$env:DARBOT__STORAGE__BASEPATH='T:\darbot-memory-mcp-published\data'
+$env:DARBOT__STORAGE__FILESYSTEM__ROOTPATH='T:\darbot-memory-mcp-published\data'
+dotnet T:\darbot-memory-mcp-published\Darbot.Memory.Mcp.Api.dll
+```
+
 ### 3. Verify Installation
 
 ```bash
@@ -112,7 +122,8 @@ Configuration follows the ASP.NET Core pattern and supports multiple sources:
 ```bash
 # Storage Provider
 export DARBOT__STORAGE__PROVIDER=FileSystem
-export DARBOT__STORAGE__FILESYSTEM__ROOTPATH=/data/conversations
+export DARBOT__STORAGE__BASEPATH=/absolute/path/to/darbot-memory-mcp/data
+export DARBOT__STORAGE__FILESYSTEM__ROOTPATH=/absolute/path/to/darbot-memory-mcp/conversations
 
 # Authentication  
 export DARBOT__AUTH__MODE=ApiKey
@@ -214,7 +225,7 @@ curl -X POST http://localhost:8080/v1/messages:write \
     "prompt": "What is machine learning?",
     "response": "Machine learning is...",
     "model": "gpt-4",
-    "timestamp": "2024-01-01T12:00:00Z"
+    "utcTimestamp": "2024-01-01T12:00:00Z"
   }'
 
 # Search conversations

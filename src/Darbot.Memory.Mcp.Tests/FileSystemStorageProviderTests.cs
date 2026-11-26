@@ -114,14 +114,16 @@ public class FileSystemStorageProviderTests : IDisposable
     public async Task IsHealthyAsync_ReturnsFalseWhenDirectoryNotAccessible()
     {
         // Arrange
+        var inaccessiblePath = Path.Combine(Path.GetTempPath(), "mcp-health-file-" + Guid.NewGuid().ToString("N"));
+        await File.WriteAllTextAsync(inaccessiblePath, "not a directory");
         var config = new DarbotConfiguration
         {
             Storage = new StorageConfiguration
             {
-                BasePath = "/invalid/path/that/should/not/exist",
+                BasePath = inaccessiblePath,
                 FileSystem = new FileSystemConfiguration
                 {
-                    RootPath = "/invalid/path/that/should/not/exist"
+                    RootPath = inaccessiblePath
                 }
             }
         };

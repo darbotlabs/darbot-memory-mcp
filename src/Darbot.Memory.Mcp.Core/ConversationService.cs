@@ -27,6 +27,10 @@ public class ConversationService : IConversationService
     {
         try
         {
+            if (turn.UtcTimestamp == default)
+            {
+                turn = turn with { UtcTimestamp = DateTime.UtcNow };
+            }
             // Calculate hash if not provided
             var turnWithHash = string.IsNullOrEmpty(turn.Hash)
                 ? turn with { Hash = _hashCalculator.CalculateHash(turn) }

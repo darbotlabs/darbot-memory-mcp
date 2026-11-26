@@ -138,8 +138,9 @@ public class ConversationFormatter : IConversationFormatter
         if (string.IsNullOrEmpty(input))
             return "unknown";
 
-        // Take first 8 characters of conversation ID for filename
-        var sanitized = input.Length > 8 ? input[..8] : input;
+        // Preserve the full conversation identifier so concurrent and similarly-prefixed
+        // conversations do not collapse to the same filename.
+        var sanitized = input;
 
         // Replace invalid filename characters
         var invalidChars = Path.GetInvalidFileNameChars();

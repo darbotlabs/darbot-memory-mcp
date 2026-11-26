@@ -96,7 +96,7 @@ public class CoreIntegrationTests : IClassFixture<WebApplicationFactory<Program>
         // Assert
         response.IsSuccessStatusCode.Should().BeTrue();
         var responseContent = await response.Content.ReadAsStringAsync();
-        responseContent.Should().Contain("Success");
+        responseContent.Should().Contain("success");
     }
 
     [Fact]

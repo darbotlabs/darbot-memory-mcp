@@ -86,7 +86,7 @@ public class ConversationFormatterTests
         var fileName = formatter.GenerateFileName(turn);
 
         // Assert
-        Assert.Equal("20240625-173045_test-con_042.md", fileName);
+        Assert.Equal("20240625-173045_test-conversation-123_042.md", fileName);
     }
 
     [Fact]
