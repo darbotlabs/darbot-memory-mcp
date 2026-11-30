@@ -110,6 +110,10 @@ To develop and contribute to this extension:
 3. Open in VS Code and press F5 to launch extension development host
 4. Make changes and test in the development instance
 
+Run `npm run compile` for a production build. The extension uses TypeScript 7's
+native `tsc` compiler and retains TypeScript 6 as `tsc6` for tooling
+compatibility; the .NET server toolchain is unchanged.
+
 ## Support
 
 For issues, questions, or contributions:

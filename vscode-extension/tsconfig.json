@@ -4,11 +4,15 @@
         "lib": [
             "ES2020"
         ],
-        "module": "commonjs",
+        "module": "Node16",
         "outDir": "out",
         "rootDir": "src",
         "strict": true,
-        "moduleResolution": "node",
+        "moduleResolution": "Node16",
+        "types": [
+            "node",
+            "vscode"
+        ],
         "sourceMap": true,
         "declaration": true,
         "esModuleInterop": true,
@@ -17,6 +21,7 @@
     },
     "exclude": [
         "node_modules",
+        "out",
         ".vscode-test"
     ]
 }
