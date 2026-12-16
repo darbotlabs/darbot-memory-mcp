@@ -20,19 +20,18 @@ COPY src/ ./src/
 RUN dotnet build --configuration Release --no-restore
 RUN dotnet test --configuration Release --no-build --verbosity minimal
 
-# Publish API project
+# Publish the same framework-dependent output built and tested above.
 RUN dotnet publish src/Darbot.Memory.Mcp.Api/Darbot.Memory.Mcp.Api.csproj \
     --configuration Release \
     --no-build \
     --output /app \
-    --runtime linux-x64 \
     --self-contained false
 
 # Runtime stage
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 
-# Install curl for health checks
-RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
+# The minimal runtime lacks addgroup and adduser. Keep UID/GID 1001 in sync with Helm.
+RUN apt-get update && apt-get install -y --no-install-recommends curl adduser && rm -rf /var/lib/apt/lists/*
 
 # Create app user
 RUN addgroup --system --gid 1001 appgroup && \
