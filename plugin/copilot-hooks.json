@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "hooks": {
+    "postToolUse": [
+      {
+        "type": "command",
+        "powershell": "& (Join-Path $env:COPILOT_HOOK_DIR 'invoke.ps1')",
+        "bash": "pwsh -NoProfile -File \"$COPILOT_HOOK_DIR/invoke.ps1\"",
+        "matcher": "powershell|bash|read_powershell|read_bash",
+        "timeoutSec": 15
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "type": "command",
+        "powershell": "& (Join-Path $env:COPILOT_HOOK_DIR 'invoke.ps1')",
+        "bash": "pwsh -NoProfile -File \"$COPILOT_HOOK_DIR/invoke.ps1\"",
+        "matcher": "powershell|bash|read_powershell|read_bash",
+        "timeoutSec": 15
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "powershell": "& (Join-Path $env:COPILOT_HOOK_DIR 'invoke.ps1') -Recall",
+        "bash": "pwsh -NoProfile -File \"$COPILOT_HOOK_DIR/invoke.ps1\" -Recall",
+        "timeoutSec": 15
+      }
+    ]
+  }
+}

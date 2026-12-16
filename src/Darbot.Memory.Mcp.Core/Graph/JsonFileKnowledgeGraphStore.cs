@@ -264,7 +264,7 @@ public sealed class JsonFileKnowledgeGraphStore : IKnowledgeGraphStore
 
     // ------------------------------------------------------------------ helpers
 
-    private static bool Matches(GraphNode n, GraphQuery q)
+    internal static bool Matches(GraphNode n, GraphQuery q)
     {
         if (!string.IsNullOrWhiteSpace(q.Type) && !string.Equals(n.Type, q.Type, StringComparison.OrdinalIgnoreCase))
         {
@@ -297,7 +297,7 @@ public sealed class JsonFileKnowledgeGraphStore : IKnowledgeGraphStore
     }
 
     /// <summary>Returns -1 when a term is not found anywhere; otherwise a relevance score.</summary>
-    private static int Score(GraphNode n, string[] terms)
+    internal static int Score(GraphNode n, string[] terms)
     {
         if (terms.Length == 0)
         {

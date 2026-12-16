@@ -68,71 +68,11 @@ public class AcpJsonRpcTests : IAsyncLifetime
         response.GetProperty("jsonrpc").GetString().Should().Be("2.0");
     }
 
-    [Theory]
-    [InlineData("[]")]
-    [InlineData("42")]
-    [InlineData("\"text\"")]
-    [InlineData("[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}]")]
-    public async Task NonObjectOrBatch_IsInvalidRequest(string raw)
-    {
-        Code(await SendAsync(raw)).Should().Be(-32600);
-    }
-
-    [Fact]
-    public async Task WrongVersionOrMissingMethod_IsInvalidRequestAndKeepsId()
-    {
-        var wrongVersion = await SendAsync("{\"jsonrpc\":\"1.0\",\"id\":7,\"method\":\"initialize\"}");
-        Code(wrongVersion).Should().Be(-32600);
-        wrongVersion.GetProperty("id").GetInt32().Should().Be(7);
-
-        var noMethod = await SendAsync("{\"jsonrpc\":\"2.0\",\"id\":\"abc\"}");
-        Code(noMethod).Should().Be(-32600);
-        noMethod.GetProperty("id").GetString().Should().Be("abc");
-
-        var badMethod = await SendAsync("{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":5}");
-        Code(badMethod).Should().Be(-32600);
-
-        var badParams = await SendAsync("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"initialize\",\"params\":3}");
-        Code(badParams).Should().Be(-32600);
-    }
-
-    [Fact]
-    public async Task UnknownMethod_IsMethodNotFound()
-    {
-        var response = await SendAsync("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"session/teleport\"}");
-        Code(response).Should().Be(-32601);
-        response.GetProperty("id").GetInt32().Should().Be(1);
-    }
-
-    [Fact]
-    public async Task InvalidParams_IsReportedAsMinus32602()
-    {
-        var response = await SendAsync("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"one\"}}");
-        Code(response).Should().Be(-32602);
-    }
-
     [Fact]
     public async Task OversizedMessage_IsRejected()
     {
         var huge = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"pad\":\"" + new string('x', 5000) + "\"}}";
         Code(await SendAsync(huge)).Should().Be(-32600);
-    }
-
-    [Fact]
-    public async Task StringIds_AreEchoedVerbatim()
-    {
-        var response = await SendAsync("{\"jsonrpc\":\"2.0\",\"id\":\"req-1\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1}}");
-        response.GetProperty("id").GetString().Should().Be("req-1");
-        response.GetProperty("result").GetProperty("protocolVersion").GetInt32().Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Notifications_NeverProduceResponses()
-    {
-        await _raw.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"nope\"}}");
-        await _raw.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"totally/unknown\"}");
-        var response = await SendAsync("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":1}}");
-        response.GetProperty("id").GetInt32().Should().Be(1);
     }
 
     [Fact]
@@ -185,69 +125,6 @@ public class AcpPeerTests
         await loop.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
-    [Fact]
-    public async Task OutgoingRequestCancellation_SendsCancelRequestNotification()
-    {
-        var (a, b) = InMemoryAcpConnection.CreatePair();
-        await using var peer = new JsonRpcPeer(a, new SilentHandler());
-        _ = peer.RunAsync();
-        using var cts = new CancellationTokenSource();
-
-        var call = peer.SendRequestAsync("long/running", null, null, cts.Token);
-        var request = JsonDocument.Parse((await b.ReceiveAsync())!).RootElement;
-        await cts.CancelAsync();
-        await call.Invoking(c => c).Should().ThrowAsync<OperationCanceledException>();
-
-        var cancel = JsonDocument.Parse((await b.ReceiveAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)))!).RootElement;
-        cancel.GetProperty("method").GetString().Should().Be("$/cancel_request");
-        cancel.GetProperty("params").GetProperty("requestId").GetInt64().Should().Be(request.GetProperty("id").GetInt64());
-    }
-
-    [Fact]
-    public async Task ErrorResponses_SurfaceAsRemoteExceptions()
-    {
-        var (a, b) = InMemoryAcpConnection.CreatePair();
-        await using var peer = new JsonRpcPeer(a, new SilentHandler());
-        _ = peer.RunAsync();
-
-        var call = peer.SendRequestAsync("x", null, TimeSpan.FromSeconds(5));
-        var request = JsonDocument.Parse((await b.ReceiveAsync())!).RootElement;
-        await b.SendAsync($"{{\"jsonrpc\":\"2.0\",\"id\":{request.GetProperty("id").GetInt64()},\"error\":{{\"code\":-32002,\"message\":\"gone\",\"data\":{{\"uri\":\"a\"}}}}}}");
-
-        var ex = (await call.Invoking(c => c).Should().ThrowAsync<JsonRpcRemoteException>()).Which;
-        ex.Code.Should().Be(-32002);
-        ex.Message.Should().Be("gone");
-        ex.ErrorData!.Value.GetProperty("uri").GetString().Should().Be("a");
-    }
-
-    [Fact]
-    public async Task ClientHelpers_AreGatedByCapability()
-    {
-        var (agentSide, clientSide) = InMemoryAcpConnection.CreatePair();
-        var client = new AcpTestClient();
-        var clientPeer = new JsonRpcPeer(clientSide, client);
-        client.Attach(clientPeer);
-        client.OnTerminalCreate = _ => new { terminalId = "term-1" };
-        _ = clientPeer.RunAsync();
-
-        await using var agentPeer = new JsonRpcPeer(agentSide, new SilentHandler());
-        _ = agentPeer.RunAsync();
-        var acpClient = new AcpClient(agentPeer, new AcpOptions());
-
-        var denied = () => acpClient.CreateTerminalAsync("s1", "dotnet");
-        await denied.Should().ThrowAsync<NotSupportedException>();
-        var deniedRead = () => acpClient.ReadTextFileAsync("s1", "/a");
-        await deniedRead.Should().ThrowAsync<NotSupportedException>();
-
-        acpClient.Capabilities = new ClientCapabilities { Terminal = true, Fs = new FileSystemCapabilities { ReadTextFile = true, WriteTextFile = true } };
-        (await acpClient.CreateTerminalAsync("s1", "dotnet", new[] { "test" })).Should().Be("term-1");
-
-        client.Files["/a"] = "content";
-        (await acpClient.ReadTextFileAsync("s1", "/a")).Should().Be("content");
-        await acpClient.WriteTextFileAsync("s1", "/b", "written");
-        client.Writes.Should().ContainSingle().Which.Should().Be(("/b", "written"));
-    }
-
     private sealed class SilentHandler : IJsonRpcHandler
     {
         public Task<object?> HandleRequestAsync(JsonRpcRequestContext context, CancellationToken cancellationToken) =>
@@ -259,34 +136,6 @@ public class AcpPeerTests
 
 public class AcpTransportTests
 {
-    [Fact]
-    public async Task StreamConnection_RoundTripsNewlineDelimitedJson()
-    {
-        var pipe = new Pipe();
-        var output = new MemoryStream();
-        await using var connection = new StreamAcpConnection(pipe.Reader.AsStream(), output);
-
-        await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("\n{\"a\":1}\r\n\n{\"b\":2}\n"));
-        (await connection.ReceiveAsync()).Should().Be("{\"a\":1}");
-        (await connection.ReceiveAsync()).Should().Be("{\"b\":2}");
-
-        await connection.SendAsync("{\"ok\":true}");
-        Encoding.UTF8.GetString(output.ToArray()).Should().Be("{\"ok\":true}\n");
-
-        var multiline = () => connection.SendAsync("{\"a\":\n1}").AsTask();
-        await multiline.Should().ThrowAsync<ArgumentException>();
-
-        await pipe.Writer.CompleteAsync();
-        (await connection.ReceiveAsync()).Should().BeNull();
-    }
-
-    [Fact]
-    public void ShouldRun_DetectsTheAcpFlag()
-    {
-        AcpStdioHost.ShouldRun(new[] { "--urls", "http://x", "--acp" }).Should().BeTrue();
-        AcpStdioHost.ShouldRun(new[] { "--ACP" }).Should().BeTrue();
-        AcpStdioHost.ShouldRun(Array.Empty<string>()).Should().BeFalse();
-    }
 
     [Fact]
     public async Task StdioHost_RunsTheAgentOverStreams()

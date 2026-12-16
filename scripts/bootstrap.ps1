@@ -16,7 +16,7 @@ if ($Verbose) {
     $VerbosePreference = "Continue"
 }
 
-Write-Host "🚀 Bootstrapping Darbot Memory MCP development environment..." -ForegroundColor Green
+Write-Host "Bootstrapping Darbot Memory MCP development environment..." -ForegroundColor Green
 
 # Check prerequisites
 Write-Verbose "Checking prerequisites..."
@@ -31,18 +31,18 @@ if (-not $dotnetVersion.StartsWith("10.")) {
     Write-Warning ".NET version $dotnetVersion found. .NET 10.0 is recommended."
 }
 
-Write-Host "✓ .NET SDK $dotnetVersion found" -ForegroundColor Green
+Write-Host ".NET SDK $dotnetVersion found" -ForegroundColor Green
 
 # Check PowerShell version
 $psVersion = $PSVersionTable.PSVersion
 if ($psVersion.Major -lt 7) {
     Write-Warning "PowerShell $psVersion found. PowerShell 7.x is recommended."
 } else {
-    Write-Host "✓ PowerShell $psVersion found" -ForegroundColor Green
+    Write-Host "PowerShell $psVersion found" -ForegroundColor Green
 }
 
 # Install/update dotnet tools
-Write-Host "📦 Installing/updating .NET tools..." -ForegroundColor Cyan
+Write-Host "Installing/updating .NET tools..." -ForegroundColor Cyan
 
 $tools = @(
     "nbgv",
@@ -57,7 +57,7 @@ foreach ($tool in $tools) {
         if ($LASTEXITCODE -ne 0) {
             dotnet tool update --global $tool
         }
-        Write-Host "✓ $tool installed/updated" -ForegroundColor Green
+        Write-Host "$tool installed/updated" -ForegroundColor Green
     }
     catch {
         Write-Warning "Failed to install/update ${tool}: $($_.Exception.Message)"
@@ -77,16 +77,16 @@ $preCommitHook = @"
 # Darbot Memory MCP pre-commit hook
 # Runs formatting and basic checks before commit
 
-echo "🔍 Running pre-commit checks..."
+echo "Running pre-commit checks..."
 
 # Run the pre-commit script
 pwsh ./scripts/pre-commit.ps1
 if [ `$? -ne 0 ]; then
-    echo "❌ Pre-commit checks failed. Commit aborted."
+    echo "Pre-commit checks failed. Commit aborted."
     exit 1
 fi
 
-echo "✅ Pre-commit checks passed."
+echo "Pre-commit checks passed."
 exit 0
 "@
 
@@ -99,7 +99,7 @@ if ($IsLinux -or $IsMacOS) {
     chmod +x $preCommitPath
 }
 
-Write-Host "✓ Pre-commit hook installed" -ForegroundColor Green
+Write-Host "Pre-commit hook installed" -ForegroundColor Green
 
 # Create nbgv version configuration if it doesn't exist
 $versionJsonPath = "version.json"
@@ -121,44 +121,44 @@ if (-not (Test-Path $versionJsonPath)) {
     }
     
     $versionConfig | ConvertTo-Json -Depth 10 | Out-File -FilePath $versionJsonPath -Encoding utf8
-    Write-Host "✓ version.json created" -ForegroundColor Green
+    Write-Host "version.json created" -ForegroundColor Green
 }
 
 # Restore packages
-Write-Host "📦 Restoring NuGet packages..." -ForegroundColor Cyan
+Write-Host "Restoring NuGet packages..." -ForegroundColor Cyan
 dotnet restore
 if ($LASTEXITCODE -eq 0) {
-    Write-Host "✓ Packages restored" -ForegroundColor Green
+    Write-Host "Packages restored" -ForegroundColor Green
 } else {
     Write-Error "Failed to restore packages"
     exit 1
 }
 
 # Build the solution
-Write-Host "🔨 Building solution..." -ForegroundColor Cyan
+Write-Host "Building solution..." -ForegroundColor Cyan
 dotnet build --configuration Debug --no-restore
 if ($LASTEXITCODE -eq 0) {
-    Write-Host "✓ Build successful" -ForegroundColor Green
+    Write-Host "Build successful" -ForegroundColor Green
 } else {
     Write-Error "Build failed"
     exit 1
 }
 
 # Run tests
-Write-Host "🧪 Running tests..." -ForegroundColor Cyan
+Write-Host "Running tests..." -ForegroundColor Cyan
 dotnet test --no-build --verbosity quiet
 if ($LASTEXITCODE -eq 0) {
-    Write-Host "✓ All tests passed" -ForegroundColor Green
+    Write-Host "All tests passed" -ForegroundColor Green
 } else {
     Write-Warning "Some tests failed. Review and fix before committing."
 }
 
 Write-Host ""
-Write-Host "🎉 Bootstrap completed successfully!" -ForegroundColor Green
+Write-Host "Bootstrap completed successfully!" -ForegroundColor Green
 Write-Host ""
 Write-Host "Next steps:" -ForegroundColor Yellow
-Write-Host "  • Run 'dotnet run --project src/Darbot.Memory.Mcp.Api' to start the API"
-Write-Host "  • Run 'dotnet test' to run all tests"
-Write-Host "  • Run 'pwsh ./scripts/pre-commit.ps1' before committing"
-Write-Host "  • See README.md for more information"
+Write-Host "  - Run 'dotnet run --project src/Darbot.Memory.Mcp.Api' to start the API"
+Write-Host "  - Run 'dotnet test' to run all tests"
+Write-Host "  - Run 'pwsh ./scripts/pre-commit.ps1' before committing"
+Write-Host "  - See README.md for more information"
 Write-Host ""

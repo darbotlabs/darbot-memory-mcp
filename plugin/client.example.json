@@ -1,0 +1,7 @@
+{
+  "captureEnabled": false,
+  "recallEnabled": false,
+  "endpoint": "http://127.0.0.1:5093",
+  "apiKeyEnvironmentVariable": null,
+  "excludedRoots": []
+}

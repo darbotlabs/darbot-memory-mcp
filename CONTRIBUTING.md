@@ -53,6 +53,13 @@ All new features require:
 - Tests should have good code coverage
 - Tests must pass on all supported platforms
 
+The full suite is capped at **64 executed test cases**, including each theory
+data row. Replace lower-value cases when adding coverage; do not hide tests with
+filters or skips, or combine unrelated cases just to reduce the count. Prioritize
+data integrity, persistence, authentication, permissions, concurrency, and
+end-to-end protocol behavior. Packaging, pre-commit checks, and CI enforce the
+limit from the test runner's TRX results.
+
 ### 3. Code Style
 
 - Follow Microsoft C# coding conventions
@@ -124,4 +131,4 @@ By contributing, you agree that your contributions will be licensed under the MI
 - Join our community chat
 - Email: support@darbotlabs.com
 
-Thank you for contributing to Darbot Memory MCP! 🎉
+Thank you for contributing to Darbot Memory MCP!

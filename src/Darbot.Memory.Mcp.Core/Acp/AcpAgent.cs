@@ -139,7 +139,7 @@ public sealed partial class AcpAgent : IJsonRpcHandler
             {
                 LoadSession = true,
                 PromptCapabilities = new PromptCapabilities { Image = false, Audio = false, EmbeddedContext = true },
-                McpCapabilities = new McpCapabilities { Http = true, Sse = false },
+                McpCapabilities = new McpCapabilities { Http = false, Sse = false },
                 SessionCapabilities = new SessionCapabilities
                 {
                     List = new EmptyCapability(),

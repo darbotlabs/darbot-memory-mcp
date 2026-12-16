@@ -1,7 +1,9 @@
 using Darbot.Memory.Mcp.Api.Acp;
+using Darbot.Memory.Mcp.Api.Activity;
 using Darbot.Memory.Mcp.Api.Authentication;
 using Darbot.Memory.Mcp.Api.Graph;
 using Darbot.Memory.Mcp.Api.Mcp;
+using Darbot.Memory.Mcp.Api.Memory;
 using Darbot.Memory.Mcp.Core.BrowserHistory;
 using Darbot.Memory.Mcp.Core.Configuration;
 using Darbot.Memory.Mcp.Core.Graph;
@@ -14,6 +16,12 @@ using Darbot.Memory.Mcp.Storage.Providers;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Serilog;
+
+if (args.Contains("--memory-hook"))
+{
+    await MemoryHook.RunAsync(args);
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 var acpStdio = AcpStdioHost.ShouldRun(args);
@@ -57,8 +65,9 @@ builder.Services.AddAuthentication(ApiKeyAuthenticationOptions.DefaultScheme)
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("DarbotMemoryWriter", policy =>
-        policy.RequireClaim("scope", "darbot.memory.writer"));
+        policy.AddAuthenticationSchemes(ApiKeyAuthenticationOptions.DefaultScheme).RequireClaim("scope", "darbot.memory.writer"));
 });
+builder.AddMemoryActivity();
 
 // Add CORS
 var config = builder.Configuration.GetSection(DarbotConfiguration.SectionName).Get<DarbotConfiguration>() ?? new();
@@ -137,6 +146,7 @@ builder.Services.AddScoped<IConversationContextManager, ConversationContextManag
 
 // Knowledge graph memory, stateless MCP and ACP
 builder.Services.AddGraphMemory(builder.Configuration);
+builder.Services.AddTerminalMemory(builder.Configuration, builder.Environment.ContentRootPath);
 builder.Services.AddDarbotMcpServer(builder.Configuration);
 builder.Services.AddDarbotAcp(builder.Configuration);
 
@@ -175,6 +185,8 @@ app.UseSerilogRequestLogging();
 app.MapDarbotMcpServer();
 app.MapDarbotAcp();
 app.MapGraphMemory();
+app.MapTerminalMemory();
+app.MapMemoryActivity();
 
 // Map controllers for enhanced search API
 app.MapControllers();

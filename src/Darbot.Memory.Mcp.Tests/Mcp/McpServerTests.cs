@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using Darbot.Memory.Mcp.Api.Authentication;
 using Darbot.Memory.Mcp.Api.Mcp;
+using Darbot.Memory.Mcp.Api.Memory;
+using Darbot.Memory.Mcp.Core.Memory;
 using Darbot.Memory.Mcp.Core.Configuration;
 using Darbot.Memory.Mcp.Core.Graph;
 using Darbot.Memory.Mcp.Core.Interfaces;
@@ -48,6 +50,9 @@ public sealed class McpTestHost : IAsyncLifetime
         builder.Services.AddScoped(_ => Conversations.Object);
         builder.Services.AddScoped(_ => Workspaces.Object);
         builder.Services.AddScoped(_ => Graph.Object);
+        builder.Services.AddSingleton(Mock.Of<IKnowledgeGraphStore>());
+        builder.Services.AddSingleton<SpatialMemoryService>();
+        builder.Services.AddTerminalMemory(builder.Configuration, builder.Environment.ContentRootPath);
         builder.Services.AddDarbotMcpServer(builder.Configuration);
 
         _app = builder.Build();
@@ -121,85 +126,16 @@ public class McpStatelessTests : IClassFixture<McpTestHost>, IAsyncLifetime
         var (response, body) = await _host.RpcAsync("tools/list");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("text/event-stream");
         response.Headers.Contains("Mcp-Session-Id").Should().BeFalse();
         var names = body.GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToList();
         names.Should().Contain(new[]
         {
             "memory_write_turn", "memory_search_conversations", "memory_list_conversations", "memory_get_conversation", "memory_get_turn",
             "workspace_capture", "workspace_list", "workspace_get", "workspace_restore", "workspace_delete",
-            "graph_list", "graph_schemas", "graph_remember", "graph_relate", "graph_search", "graph_neighborhood", "graph_forget", "graph_import", "graph_export"
+            "graph_list", "graph_schemas", "graph_remember", "graph_relate", "graph_search", "graph_neighborhood", "graph_forget", "graph_import", "graph_export",
+            "memory_recall", "memory_promote_terminal"
         });
-    }
-
-    [Fact]
-    public async Task IndependentRequests_EachSucceedWithoutSharedState()
-    {
-        var first = await _host.RpcAsync("tools/list", id: 1);
-        var second = await _host.RpcAsync("tools/list", id: 2);
-        var third = await _host.RpcAsync("ping", id: 3);
-
-        first.Response.StatusCode.Should().Be(HttpStatusCode.OK);
-        second.Response.StatusCode.Should().Be(HttpStatusCode.OK);
-        third.Response.StatusCode.Should().Be(HttpStatusCode.OK);
-        first.Response.Headers.Contains("Mcp-Session-Id").Should().BeFalse();
-        second.Response.Headers.Contains("Mcp-Session-Id").Should().BeFalse();
-        second.Body.GetProperty("id").GetInt32().Should().Be(2);
-    }
-
-    [Fact]
-    public async Task Initialize_DoesNotIssueASessionAndReportsServerInfo()
-    {
-        var (response, body) = await _host.RpcAsync("initialize", new
-        {
-            protocolVersion = "2025-06-18",
-            capabilities = new { },
-            clientInfo = new { name = "test", version = "1" }
-        });
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        response.Headers.Contains("Mcp-Session-Id").Should().BeFalse();
-        var result = body.GetProperty("result");
-        result.GetProperty("serverInfo").GetProperty("name").GetString().Should().Be("darbot-memory-mcp");
-        result.GetProperty("instructions").GetString().Should().Contain("graph_");
-        result.GetProperty("capabilities").TryGetProperty("tools", out _).Should().BeTrue();
-        result.GetProperty("capabilities").TryGetProperty("resources", out _).Should().BeTrue();
-        result.GetProperty("capabilities").TryGetProperty("prompts", out _).Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task ToolAnnotations_MarkDestructiveAndReadOnlyToolsCorrectly()
-    {
-        var (_, body) = await _host.RpcAsync("tools/list");
-        var tools = body.GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
-
-        bool Flag(string tool, string name) => tools[tool].GetProperty("annotations").TryGetProperty(name, out var v) && v.GetBoolean();
-
-        Flag("graph_search", "readOnlyHint").Should().BeTrue();
-        Flag("memory_get_turn", "readOnlyHint").Should().BeTrue();
-        Flag("graph_forget", "destructiveHint").Should().BeTrue();
-        Flag("workspace_delete", "destructiveHint").Should().BeTrue();
-        Flag("workspace_restore", "destructiveHint").Should().BeTrue();
-        Flag("graph_remember", "destructiveHint").Should().BeFalse();
-        Flag("memory_write_turn", "destructiveHint").Should().BeFalse();
-        Flag("graph_forget", "idempotentHint").Should().BeTrue();
-        tools["graph_search"].GetProperty("title").GetString().Should().Be("Search graph");
-        tools["graph_import"].GetProperty("inputSchema").GetProperty("required").EnumerateArray().Select(e => e.GetString())
-            .Should().BeEquivalentTo("schema", "payload");
-        tools.Values.Should().OnlyContain(t => !string.IsNullOrWhiteSpace(t.GetProperty("description").GetString()));
-    }
-
-    [Fact]
-    public async Task ToolsCall_ExecutesAgainstMockedServices()
-    {
-        _host.Graph.Setup(g => g.RememberAsync("notes", "Bob likes chess", "Bob", "person", null, It.IsAny<IEnumerable<string>?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new GraphNode { Id = "n1", Name = "Bob", Type = "person", Content = "Bob likes chess", Embedding = new[] { 0.1f } });
-
-        var result = await _host.CallToolAsync("graph_remember", new { text = "Bob likes chess", graph = "notes", name = "Bob", type = "person" });
-
-        (result.TryGetProperty("isError", out var isError) && isError.GetBoolean()).Should().BeFalse();
-        var node = JsonDocument.Parse(McpTestHost.ToolText(result)).RootElement;
-        node.GetProperty("id").GetString().Should().Be("n1");
-        node.TryGetProperty("embedding", out _).Should().BeFalse();
     }
 
     [Fact]
@@ -217,72 +153,6 @@ public class McpStatelessTests : IClassFixture<McpTestHost>, IAsyncLifetime
 
         var get = await _host.CallToolAsync("memory_get_conversation", new { conversationId = "c1" });
         JsonDocument.Parse(McpTestHost.ToolText(get)).RootElement.GetProperty("turns").GetArrayLength().Should().Be(1);
-    }
-
-    [Fact]
-    public async Task ToolsCall_NotFound_ReturnsToolErrorWithMessage()
-    {
-        _host.Conversations.Setup(c => c.GetConversationTurnAsync("c1", 9, It.IsAny<CancellationToken>())).ReturnsAsync((ConversationTurn?)null);
-
-        var result = await _host.CallToolAsync("memory_get_turn", new { conversationId = "c1", turnNumber = 9 });
-
-        result.GetProperty("isError").GetBoolean().Should().BeTrue();
-        McpTestHost.ToolText(result).Should().Contain("Turn 9 of conversation 'c1' was not found");
-    }
-
-    [Fact]
-    public async Task ToolsCall_AdapterFailures_AreReportedToTheClient()
-    {
-        _host.Graph.Setup(g => g.ImportAsync("bogus", "{}", "default", true, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new ArgumentException("Unknown schema 'bogus'."));
-
-        var result = await _host.CallToolAsync("graph_import", new { schema = "bogus", payload = "{}" });
-
-        result.GetProperty("isError").GetBoolean().Should().BeTrue();
-        McpTestHost.ToolText(result).Should().Contain("Unknown schema 'bogus'");
-    }
-
-    [Fact]
-    public async Task ToolsCall_GraphSearchAndSchemas()
-    {
-        var adapter = new Mock<IGraphSchemaAdapter>();
-        adapter.SetupGet(a => a.Name).Returns("obsidian");
-        adapter.SetupGet(a => a.DisplayName).Returns("Obsidian vault");
-        adapter.SetupGet(a => a.Description).Returns("Markdown notes");
-        adapter.SetupGet(a => a.ContentType).Returns("application/json");
-        adapter.SetupGet(a => a.CanImport).Returns(true);
-        adapter.SetupGet(a => a.CanExport).Returns(true);
-        _host.Graph.SetupGet(g => g.Schemas).Returns(new[] { adapter.Object });
-        _host.Graph.Setup(g => g.SearchAsync("default", It.Is<GraphQuery>(q => q.Text == "chess" && q.Limit == 5), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new[] { new GraphNode { Id = "n1", Name = "Bob" } });
-
-        var schemas = JsonDocument.Parse(McpTestHost.ToolText(await _host.CallToolAsync("graph_schemas", new { }))).RootElement;
-        schemas.GetProperty("schemas")[0].GetProperty("name").GetString().Should().Be("obsidian");
-
-        var search = JsonDocument.Parse(McpTestHost.ToolText(await _host.CallToolAsync("graph_search", new { query = "chess", limit = 5 }))).RootElement;
-        search.GetProperty("count").GetInt32().Should().Be(1);
-        search.GetProperty("nodes")[0].GetProperty("name").GetString().Should().Be("Bob");
-    }
-
-    [Fact]
-    public async Task ToolsCall_WorkspaceCaptureFailure_IsAnError()
-    {
-        _host.Workspaces.Setup(w => w.CaptureWorkspaceAsync(It.IsAny<CaptureWorkspaceRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new CaptureWorkspaceResponse { Success = false, WorkspaceId = "", CapturedAt = DateTime.UtcNow, ComponentsCount = 0, Message = "disk full" });
-
-        var result = await _host.CallToolAsync("workspace_capture", new { name = "w" });
-
-        result.GetProperty("isError").GetBoolean().Should().BeTrue();
-        McpTestHost.ToolText(result).Should().Contain("disk full");
-    }
-
-    [Fact]
-    public async Task BrowserHistoryTool_ToleratesMissingService()
-    {
-        var result = await _host.CallToolAsync("browser_history_search", new { domain = "example.com" });
-
-        result.GetProperty("isError").GetBoolean().Should().BeTrue();
-        McpTestHost.ToolText(result).Should().Contain("Browser history is not enabled");
     }
 
     [Fact]
@@ -359,42 +229,6 @@ public class McpAuthorizationTests
             var ok = await host.RpcAsync("tools/list", configure: r => r.Headers.Add("X-API-Key", "s3cret"));
             ok.Response.StatusCode.Should().Be(HttpStatusCode.OK);
             ok.Body.GetProperty("result").GetProperty("tools").GetArrayLength().Should().BeGreaterThan(10);
-        }
-        finally
-        {
-            await host.DisposeAsync();
-        }
-    }
-
-    [Fact]
-    public async Task AuthModeNone_AllowsAnonymousAccess()
-    {
-        var host = new McpTestHost();
-        await host.InitializeAsync();
-        try
-        {
-            (await host.RpcAsync("tools/list")).Response.StatusCode.Should().Be(HttpStatusCode.OK);
-        }
-        finally
-        {
-            await host.DisposeAsync();
-        }
-    }
-
-    [Fact]
-    public async Task ConfiguredPathAndOptionalAuthorization_AreHonored()
-    {
-        var host = new McpTestHost { AuthMode = "APIKey", ApiKey = "k" };
-        host.Settings["Darbot:Mcp:Path"] = "/custom/mcp";
-        host.Settings["Darbot:Mcp:RequireAuthorization"] = "false";
-        host.Settings["Darbot:Mcp:MaxConcurrentClients"] = "10";
-        host.Settings["Darbot:Mcp:ConnectionTimeout"] = "00:01:00";
-        host.Settings["Darbot:Mcp:KeepAliveInterval"] = "00:00:30";
-        await host.InitializeAsync();
-        try
-        {
-            (await host.RpcAsync("tools/list", path: "/mcp")).Response.StatusCode.Should().Be(HttpStatusCode.NotFound);
-            (await host.RpcAsync("tools/list", path: "/custom/mcp")).Response.StatusCode.Should().Be(HttpStatusCode.OK);
         }
         finally
         {

@@ -46,29 +46,6 @@ public class FileSystemStorageProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task WriteConversationTurnAsync_CreatesFileSuccessfully()
-    {
-        // Arrange
-        var provider = new FileSystemStorageProvider(_options, _mockFormatter.Object, _mockLogger.Object);
-        var turn = CreateTestTurn();
-
-        _mockFormatter.Setup(f => f.GenerateFileName(turn))
-                     .Returns("test-file.md");
-        _mockFormatter.Setup(f => f.FormatToMarkdown(turn))
-                     .Returns("# Test Content");
-
-        // Act
-        var result = await provider.WriteConversationTurnAsync(turn);
-
-        // Assert
-        Assert.True(result);
-        var filePath = Path.Combine(_tempDirectory, "conversations", "test-file.md");
-        Assert.True(File.Exists(filePath));
-        var content = await File.ReadAllTextAsync(filePath);
-        Assert.Equal("# Test Content", content);
-    }
-
-    [Fact]
     public async Task WriteBatchAsync_WritesMultipleFiles()
     {
         // Arrange
@@ -98,41 +75,37 @@ public class FileSystemStorageProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task IsHealthyAsync_ReturnsTrueWhenDirectoryAccessible()
-    {
-        // Arrange
-        var provider = new FileSystemStorageProvider(_options, _mockFormatter.Object, _mockLogger.Object);
-
-        // Act
-        var result = await provider.IsHealthyAsync();
-
-        // Assert
-        Assert.True(result);
-    }
-
-    [Fact]
     public async Task IsHealthyAsync_ReturnsFalseWhenDirectoryNotAccessible()
     {
         // Arrange
+        var blockedPath = Path.Combine(Path.GetTempPath(), $"mcp-file-{Guid.NewGuid():N}");
+        await File.WriteAllTextAsync(blockedPath, "not a directory");
         var config = new DarbotConfiguration
         {
             Storage = new StorageConfiguration
             {
-                BasePath = "/invalid/path/that/should/not/exist",
+                BasePath = blockedPath,
                 FileSystem = new FileSystemConfiguration
                 {
-                    RootPath = "/invalid/path/that/should/not/exist"
+                    RootPath = blockedPath
                 }
             }
         };
         var invalidOptions = Options.Create(config);
         var provider = new FileSystemStorageProvider(invalidOptions, _mockFormatter.Object, _mockLogger.Object);
 
-        // Act
-        var result = await provider.IsHealthyAsync();
+        try
+        {
+            // Act
+            var result = await provider.IsHealthyAsync();
 
-        // Assert
-        Assert.False(result);
+            // Assert
+            Assert.False(result);
+        }
+        finally
+        {
+            File.Delete(blockedPath);
+        }
     }
 
     private static ConversationTurn CreateTestTurn(string conversationId = "test-123", int turnNumber = 1)

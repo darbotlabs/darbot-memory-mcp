@@ -4,13 +4,13 @@ This document outlines security best practices for developers contributing to th
 
 ## Environment Variables and Secrets
 
-### ✅ DO
+### DO
 - Use environment variables for all sensitive configuration values
 - Reference environment variables with fallback defaults in configuration files
 - Create `.env.example` files to document required environment variables
 - Use secrets management systems in production environments
 
-### ❌ DON'T
+### DON'T
 - Never commit passwords, API keys, or other secrets to the repository
 - Don't hardcode sensitive values in source code or configuration files
 - Avoid including real credentials in example configurations

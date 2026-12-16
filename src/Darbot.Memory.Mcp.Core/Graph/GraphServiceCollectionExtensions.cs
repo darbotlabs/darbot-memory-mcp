@@ -28,8 +28,18 @@ public static class GraphServiceCollectionExtensions
         }
 
         services.TryAddSingleton<IGraphSchemaRegistry, GraphSchemaRegistry>();
-        services.TryAddSingleton<IKnowledgeGraphStore>(sp => new JsonFileKnowledgeGraphStore(sp.GetRequiredService<GraphMemoryConfiguration>().RootPath));
+        services.TryAddSingleton<IKnowledgeGraphStore>(sp =>
+        {
+            var configuration = sp.GetRequiredService<GraphMemoryConfiguration>();
+            return configuration.Provider.ToLowerInvariant() switch
+            {
+                "jsonfile" => new JsonFileKnowledgeGraphStore(configuration.RootPath),
+                "ddb" => new DdbKnowledgeGraphStore(configuration),
+                _ => throw new InvalidOperationException("Unknown graph storage provider.")
+            };
+        });
         services.TryAddSingleton<IGraphMemoryService, GraphMemoryService>();
+        services.TryAddSingleton<SpatialMemoryService>();
         return services;
     }
 

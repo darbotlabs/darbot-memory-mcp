@@ -4,22 +4,22 @@ This VS Code extension provides seamless integration with the Darbot Memory MCP 
 
 ## Features
 
-### 🚀 Server Management
+### Server Management
 - **Start/Stop MCP Server**: Control the Darbot Memory MCP server directly from VS Code
 - **Server Status Monitoring**: Real-time health and status monitoring
 - **Auto-start**: Optionally start the server automatically when VS Code launches
 
-### 💬 Conversation Management  
+### Conversation Management
 - **View Recent Conversations**: Browse and search through conversation history
 - **Search Conversations**: Powerful search across all stored conversations
 - **Conversation Details**: View individual conversation turns and metadata
 
-### 🏗️ Workspace Capture
+### Workspace Capture
 - **Capture Current Workspace**: Save the current state of your development environment
 - **Workspace History**: View and manage previously captured workspaces
 - **Context Preservation**: Maintain development context across sessions
 
-### ⚙️ Configuration
+### Configuration
 - **Flexible Setup**: Configure server path, port, storage location, and authentication
 - **Authentication Support**: API Key and Azure AD authentication modes
 - **Storage Options**: FileSystem, Git, and Azure Blob storage providers

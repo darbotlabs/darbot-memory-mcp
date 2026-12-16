@@ -13,7 +13,11 @@ Built for production environments, it offers pluggable storage backends, compreh
 
 ---
 
-## 🚀 Key Features
+## Key Features
+
+For opt-in shell-tool capture, scoped recall, Activity Protocol, ACP notifications,
+and the version 1.0.0 client plugin, see [Memory integrations](docs/MEMORY-INTEGRATIONS.md).
+Installation does not enable recording or restart an existing server.
 
 | Feature | Description |
 |---------|-------------|
@@ -26,7 +30,7 @@ Built for production environments, it offers pluggable storage backends, compreh
 
 ---
 
-## 📋 Table of Contents
+## Table of Contents
 
 1. [Architecture](#architecture)
 2. [Quick Start](#quick-start)
@@ -41,7 +45,7 @@ Built for production environments, it offers pluggable storage backends, compreh
 
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 ```
 ┌─────────────┐   HTTP/REST   ┌─────────────────┐   Markdown   ┌─────────────┐
@@ -68,7 +72,7 @@ Storage Providers:
 
 ---
 
-## ⚡ Quick Start
+## Quick Start
 
 ### Prerequisites
 
@@ -103,7 +107,7 @@ Access Swagger UI at: `http://localhost:8080/swagger`
 
 ---
 
-## ⚙️ Configuration
+## Configuration
 
 Configuration follows the ASP.NET Core pattern and supports multiple sources:
 
@@ -172,7 +176,7 @@ The `Kestrel` section controls the listening port (default `5093`) and connectio
 
 ---
 
-## 🔌 API Endpoints
+## API Endpoints
 
 ### Core MCP Operations
 
@@ -231,7 +235,7 @@ curl -X POST http://localhost:8080/v1/conversations:search \
 
 ---
 
-## 💾 Storage Providers
+## Storage Providers
 
 ### FileSystem Provider (Default)
 
@@ -288,7 +292,7 @@ Features:
 
 ---
 
-## 🕸️ Knowledge Graph Memory Schemas
+## Knowledge Graph Memory Schemas
 
 Memory is also available as a canonical knowledge graph (`nodes`, `edges`, `clusters`) that can be imported from and exported to the schemas used by popular agent-memory systems. Graphs are persisted under `Darbot:Graph:RootPath` (default `./data/graphs`).
 
@@ -321,7 +325,7 @@ Other graph endpoints: `GET /v1/graphs`, `GET|DELETE /v1/graphs/{name}`, `POST /
 
 ---
 
-## 🔗 Protocols: Stateless MCP and Agent Client Protocol
+## Protocols: Stateless MCP and Agent Client Protocol
 
 ### Stateless MCP (Streamable HTTP)
 
@@ -343,7 +347,19 @@ Darbot Memory is also an [ACP](https://agentclientprotocol.com) agent (protocol 
 Settings live under `Darbot:Mcp` and `Darbot:Acp` in `appsettings.json`.
 
 ---
-## 🚀 Deployment
+## Deployment
+
+On Windows, build and install the self-contained application for the current user:
+
+```powershell
+pwsh .\scripts\build-msix.ps1 -Install
+```
+
+This installs to `%LOCALAPPDATA%\Programs\DarbotMemoryMcp` and adds a Start Menu
+shortcut. Existing installed `appsettings*.json` files and runtime data are
+preserved. This is a user-local executable installation, not a signed MSIX
+installation. The script runs the full suite and enforces the 64-case test limit
+before publishing.
 
 ### Azure Container Apps
 
@@ -381,7 +397,7 @@ services:
 
 ---
 
-## 🔒 Security
+## Security
 
 | Feature | Implementation |
 |---------|----------------|
@@ -393,7 +409,7 @@ services:
 
 ---
 
-## 📁 Message Format
+## Message Format
 
 Each conversation turn is stored as a Markdown file with cryptographic integrity:
 
@@ -427,7 +443,7 @@ Machine learning is a subset of artificial intelligence...
 
 ---
 
-## 🛠️ Development
+## Development
 
 ### Build from Source
 
@@ -454,7 +470,7 @@ The API will be available at `http://localhost:5000` with Swagger UI at `/swagge
 
 ---
 
-## 📊 Monitoring
+## Monitoring
 
 ### Health Checks
 
@@ -485,7 +501,7 @@ Structured JSON logging with Serilog:
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
 We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) for details.
 
@@ -497,17 +513,17 @@ We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) f
 
 ---
 
-## 📄 License
+## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ---
 
-## 🔗 Related Projects
+## Related Projects
 
 - [Model Context Protocol Specification](https://modelcontextprotocol.io)
 - [Darbot AI Platform](https://github.com/darbotlabs)
 
 ---
 
-**Built with ❤️ by the Darbot Labs team - Empowering transparent AI conversations through persistent memory.**
+**Built by the Darbot Labs team - Empowering transparent AI conversations through persistent memory.**

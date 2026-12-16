@@ -29,6 +29,17 @@ public sealed class AcpClient
     public bool CanUseTerminal => Capabilities.Terminal;
     public bool SupportsBooleanConfig => Capabilities.Session?.ConfigOptions?["boolean"] is not null;
 
+    public Task SendForegroundEventAsync(string sessionId, string type, bool aborted = false, CancellationToken cancellationToken = default)
+    {
+        if (Capabilities.Meta?["github.com/copilot"] is not JsonObject copilot ||
+            copilot["events"] is not JsonArray events ||
+            !events.OfType<JsonValue>().Any(v => v.TryGetValue<string>(out var subscribed) && subscribed == type))
+            return Task.CompletedTask;
+        return _peer.SendNotificationAsync("github.com/copilot/sessionEvent",
+            new { sessionId, type, data = type == "assistant.idle" ? new JsonObject { ["aborted"] = aborted } : new JsonObject() },
+            cancellationToken);
+    }
+
     public Task SendUpdateAsync(string sessionId, SessionUpdate update, CancellationToken cancellationToken = default) =>
         _peer.SendNotificationAsync(
             AcpMethods.SessionUpdate,

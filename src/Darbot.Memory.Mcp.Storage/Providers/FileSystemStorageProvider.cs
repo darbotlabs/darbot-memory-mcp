@@ -30,14 +30,16 @@ public class FileSystemStorageProvider : IStorageProvider
         ILogger<FileSystemStorageProvider> logger)
     {
         var config = options.Value;
-        // Use the configured root path or fall back to storage.filesystem.rootpath for backward compatibility
-        var basePath = !string.IsNullOrEmpty(config.Storage.BasePath)
-            ? config.Storage.BasePath
-            : config.Storage.FileSystem.RootPath;
+        var basePath = ResolveBasePath(config);
         _conversationsPath = Path.Combine(basePath, "conversations");
         _formatter = formatter;
         _logger = logger;
     }
+
+    protected static string ResolveBasePath(DarbotConfiguration config) =>
+        !string.IsNullOrWhiteSpace(config.Storage.BasePath)
+            ? config.Storage.BasePath
+            : config.Storage.FileSystem.RootPath;
 
     public async Task<bool> WriteConversationTurnAsync(ConversationTurn turn, CancellationToken cancellationToken = default)
     {

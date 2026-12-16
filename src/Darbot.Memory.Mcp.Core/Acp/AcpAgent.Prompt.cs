@@ -51,6 +51,7 @@ public sealed partial class AcpAgent
             throw new JsonRpcException(JsonRpcErrorCodes.InvalidRequest, "A prompt turn is already in progress for this session");
         }
 
+        var aborted = true;
         try
         {
             if (_options.PromptTimeoutSeconds > 0)
@@ -58,12 +59,20 @@ public sealed partial class AcpAgent
                 turnCts.CancelAfter(TimeSpan.FromSeconds(_options.PromptTimeoutSeconds));
             }
 
+            await Client.SendForegroundEventAsync(session.Id, "assistant.turn_start", cancellationToken: requestToken).ConfigureAwait(false);
             var stop = await RunTurnAsync(session, request.Prompt, turnCts.Token, requestToken).ConfigureAwait(false);
+            aborted = stop == StopReason.Cancelled;
             return new PromptResponse { StopReason = stop, Meta = request.Meta };
         }
         finally
         {
-            session.EndTurn(turnCts);
+            try
+            {
+                // Keep the turn lease until notifications are sent so a new turn cannot overtake idle.
+                await Client.SendForegroundEventAsync(session.Id, "assistant.idle", aborted).ConfigureAwait(false);
+                await Client.SendForegroundEventAsync(session.Id, "session.idle").ConfigureAwait(false);
+            }
+            finally { session.EndTurn(turnCts); }
         }
     }
 

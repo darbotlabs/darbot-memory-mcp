@@ -28,7 +28,7 @@ public class WorkspaceFileSystemStorageProvider : FileSystemStorageProvider, IWo
         IPluginRegistry? pluginRegistry = null)
         : base(options, formatter, logger)
     {
-        _workspacesPath = Path.Combine(options.Value.Storage.FileSystem.RootPath, "workspaces");
+        _workspacesPath = Path.Combine(ResolveBasePath(options.Value), "workspaces");
         _pluginRegistry = pluginRegistry;
         _logger = logger;
 

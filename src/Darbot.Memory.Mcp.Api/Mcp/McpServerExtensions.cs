@@ -32,6 +32,8 @@ public static class McpServerExtensions
             .WithTools<ConversationTools>()
             .WithTools<WorkspaceTools>()
             .WithTools<GraphTools>()
+            .WithTools<GroundedMemoryTools>()
+            .WithTools<SpatialMemoryTools>()
             .WithResources<DarbotResources>()
             .WithPrompts<DarbotPrompts>();
 

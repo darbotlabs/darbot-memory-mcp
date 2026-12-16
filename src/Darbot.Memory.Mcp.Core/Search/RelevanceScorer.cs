@@ -383,7 +383,7 @@ public class SearchIndexer : ISearchIndexer
 
             _logger.LogDebug("Successfully indexed conversation turn {ConversationId}:{TurnNumber}",
                 turn.ConversationId, turn.TurnNumber);
-                
+
             return Task.CompletedTask;
         }
         catch (Exception ex)

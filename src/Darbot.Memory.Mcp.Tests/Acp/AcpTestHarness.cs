@@ -15,6 +15,8 @@ internal sealed class AcpTestClient : IJsonRpcHandler
     private readonly object _gate = new();
     private readonly List<JsonElement> _updates = new();
     private readonly List<JsonElement> _permissionRequests = new();
+    private readonly List<JsonElement> _events = new();
+    public IReadOnlyList<JsonElement> Events { get { lock (_gate) return _events.ToArray(); } }
 
     public JsonRpcPeer Peer { get; private set; } = null!;
     public Func<JsonElement, Task<object?>> OnPermission { get; set; } = _ => Task.FromResult<object?>(Selected("allow"));
@@ -111,6 +113,10 @@ internal sealed class AcpTestClient : IJsonRpcHandler
 
     public Task HandleNotificationAsync(string method, JsonElement parameters, CancellationToken cancellationToken)
     {
+        if (method == "github.com/copilot/sessionEvent")
+        {
+            lock (_gate) _events.Add(parameters.Clone());
+        }
         if (method == AcpMethods.SessionUpdate)
         {
             lock (_gate)
@@ -192,9 +198,9 @@ internal sealed class AcpHarness : IAsyncDisposable
             clientInfo = new { name = "test-client", version = "0.0.1" }
         });
 
-    public async Task<string> NewSessionAsync(string cwd = "/work/project")
+    public async Task<string> NewSessionAsync(string cwd = "/work/project", object? capabilities = null)
     {
-        await InitializeAsync();
+        await InitializeAsync(capabilities);
         var result = await Client.CallAsync("session/new", new { cwd, mcpServers = Array.Empty<object>() });
         var id = result.GetProperty("sessionId").GetString()!;
         await Client.WaitUntilAsync(() => Client.UpdateKinds.Contains("available_commands_update"));

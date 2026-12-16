@@ -138,16 +138,18 @@ public class ConversationFormatter : IConversationFormatter
         if (string.IsNullOrEmpty(input))
             return "unknown";
 
-        // Take first 8 characters of conversation ID for filename
-        var sanitized = input.Length > 8 ? input[..8] : input;
-
-        // Replace invalid filename characters
+        var sanitized = input;
         var invalidChars = Path.GetInvalidFileNameChars();
         foreach (var c in invalidChars)
         {
             sanitized = sanitized.Replace(c, '_');
         }
 
-        return sanitized;
+        if (sanitized.Length <= 8)
+            return sanitized;
+
+        var suffix = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)))[..8]
+            .ToLowerInvariant();
+        return $"{sanitized[..8]}_{suffix}";
     }
 }

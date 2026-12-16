@@ -6,17 +6,35 @@
 
 param(
     [switch]$Fix,
-    [switch]$Verbose
+    [switch]$Verbose,
+    [string]$TestResultsPath
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+if ($TestResultsPath) {
+    [xml]$results = Get-Content -LiteralPath $TestResultsPath -Raw
+    $counters = $results.SelectSingleNode("/*[local-name()='TestRun']/*[local-name()='ResultSummary']/*[local-name()='Counters']")
+    if ($null -eq $counters) {
+        throw "Test results contain no counters: $TestResultsPath"
+    }
+    $total = [int]$counters.total
+    if ($total -lt 1 -or $total -gt 64) {
+        throw "Test budget exceeded or empty suite: $total test cases; allowed range is 1-64."
+    }
+    if ([int]$counters.executed -ne $total -or [int]$counters.passed -ne $total) {
+        throw "All $total test cases must execute and pass; skipped tests do not satisfy the budget."
+    }
+    Write-Host "Test budget: $total/64 cases, all passed." -ForegroundColor Green
+    exit 0
+}
+
 if ($Verbose) {
     $VerbosePreference = "Continue"
 }
 
-Write-Host "🔍 Running pre-commit checks for Darbot Memory MCP..." -ForegroundColor Cyan
+Write-Host "Running pre-commit checks for Darbot Memory MCP..." -ForegroundColor Cyan
 
 $success = $true
 
@@ -28,15 +46,15 @@ function Invoke-Check {
         [switch]$ContinueOnError
     )
     
-    Write-Host "  • $Name..." -NoNewline
+    Write-Host "  - $Name..." -NoNewline
     
     try {
         $result = & $Command
         if ($LASTEXITCODE -eq 0) {
-            Write-Host " ✓" -ForegroundColor Green
+            Write-Host " PASS" -ForegroundColor Green
             return $true
         } else {
-            Write-Host " ❌" -ForegroundColor Red
+            Write-Host " FAIL" -ForegroundColor Red
             if ($result) {
                 Write-Host $result -ForegroundColor Red
             }
@@ -47,7 +65,7 @@ function Invoke-Check {
         }
     }
     catch {
-        Write-Host " ❌" -ForegroundColor Red
+        Write-Host " FAIL" -ForegroundColor Red
         Write-Host "    Error: $_" -ForegroundColor Red
         if (-not $ContinueOnError) {
             $script:success = $false
@@ -57,13 +75,13 @@ function Invoke-Check {
 }
 
 # 1. Check if solution builds
-Write-Host "🔨 Build checks:" -ForegroundColor Yellow
+Write-Host "Build checks:" -ForegroundColor Yellow
 Invoke-Check "Building solution" {
     dotnet build --configuration Debug --verbosity quiet
 }
 
 # 2. Format code
-Write-Host "`n🎨 Code formatting:" -ForegroundColor Yellow
+Write-Host "`nCode formatting:" -ForegroundColor Yellow
 
 if ($Fix) {
     Invoke-Check "Formatting code (auto-fix)" {
@@ -76,19 +94,27 @@ if ($Fix) {
 }
 
 # 3. Run static analysis
-Write-Host "`n🔍 Static analysis:" -ForegroundColor Yellow
+Write-Host "`nStatic analysis:" -ForegroundColor Yellow
 Invoke-Check "Running code analysis" {
     dotnet build --configuration Debug --verbosity quiet /p:RunCodeAnalysis=true
 } -ContinueOnError
 
 # 4. Run tests
-Write-Host "`n🧪 Testing:" -ForegroundColor Yellow
+Write-Host "`nTesting:" -ForegroundColor Yellow
 Invoke-Check "Running unit tests" {
-    dotnet test --configuration Debug --no-build --verbosity quiet --logger "console;verbosity=minimal"
+    $resultsPath = Join-Path "artifacts" "test-results" "pre-commit.trx"
+    if (Test-Path $resultsPath) {
+        Remove-Item -LiteralPath $resultsPath
+    }
+    dotnet test --configuration Debug --no-build --verbosity quiet --logger "console;verbosity=minimal" `
+        --logger "trx;LogFileName=pre-commit.trx" --results-directory "artifacts/test-results"
+    if ($LASTEXITCODE -eq 0) {
+        pwsh -NoProfile -File "$PSScriptRoot/pre-commit.ps1" -TestResultsPath $resultsPath
+    }
 }
 
 # 5. Check for common issues
-Write-Host "`n🔍 Additional checks:" -ForegroundColor Yellow
+Write-Host "`nAdditional checks:" -ForegroundColor Yellow
 
 # Check for TODO/FIXME comments in committed code
 Invoke-Check "Checking for TODO/FIXME comments" {
@@ -113,7 +139,7 @@ Invoke-Check "Checking for TODO/FIXME comments" {
 Invoke-Check "Checking for large files" {
     $largeFiles = git diff --cached --name-only --diff-filter=AM | ForEach-Object {
         $size = (git cat-file -s ":$_" 2>$null)
-        if ($size -and $size -gt 1048576) { # 1MB
+        if ($size -and [long]$size -gt 1MB) {
             [PSCustomObject]@{ File = $_; Size = $size }
         }
     }
@@ -139,10 +165,10 @@ if (Get-Command nbgv -ErrorAction SilentlyContinue) {
 # Summary
 Write-Host ""
 if ($success) {
-    Write-Host "✅ All pre-commit checks passed!" -ForegroundColor Green
+    Write-Host "All pre-commit checks passed!" -ForegroundColor Green
     exit 0
 } else {
-    Write-Host "❌ Some pre-commit checks failed." -ForegroundColor Red
+    Write-Host "Some pre-commit checks failed." -ForegroundColor Red
     Write-Host ""
     Write-Host "To fix formatting issues automatically, run:" -ForegroundColor Yellow
     Write-Host "  pwsh ./scripts/pre-commit.ps1 -Fix" -ForegroundColor Yellow

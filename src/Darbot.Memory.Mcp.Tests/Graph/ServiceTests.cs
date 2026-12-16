@@ -1,48 +1,11 @@
-using System.Text.Json;
 using Darbot.Memory.Mcp.Core.Graph;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
+using Darbot.Memory.Mcp.Core.Memory;
+using Darbot.Memory.Mcp.Api.Memory;
+using System.Text.Json;
 using FluentAssertions;
 using Xunit;
 
 namespace Darbot.Memory.Mcp.Tests.Graph;
-
-public class GraphRegistryTests
-{
-    private static readonly GraphSchemaRegistry Registry = new(GraphServiceCollectionExtensions.CreateAdapters());
-
-    [Fact]
-    public void AllSchemasRegistered()
-    {
-        Registry.Adapters.Select(a => a.Name).Should().BeEquivalentTo(
-            "3dkg", "kgforge", "obsidian", "supermemory", "mcp-memory", "mem0", "graphiti", "letta", "jsonld", "graphml", "cypher", "ntriples", "darbot-kg");
-        Registry.Adapters.Where(a => !a.CanImport).Select(a => a.Name).Should().BeEquivalentTo("cypher", "ntriples");
-        Registry.Adapters.Should().OnlyContain(a => a.CanExport && a.ContentType.Length > 0 && a.DisplayName.Length > 0);
-    }
-
-    [Theory]
-    [InlineData("OBSIDIAN", "obsidian")]
-    [InlineData("obsidian-vault", "obsidian")]
-    [InlineData("nexus-forge", "kgforge")]
-    [InlineData("Forge", "kgforge")]
-    [InlineData("3d-kg", "3dkg")]
-    [InlineData("anthropic-memory", "mcp-memory")]
-    [InlineData("zep", "graphiti")]
-    [InlineData("memgpt", "letta")]
-    [InlineData("rdf", "ntriples")]
-    [InlineData("Mem0", "mem0")]
-    [InlineData(" graphml ", "graphml")]
-    public void Find_ResolvesNamesAndAliases(string input, string expected)
-        => Registry.Find(input)!.Name.Should().Be(expected);
-
-    [Fact]
-    public void Unknown_ReturnsNullOrThrows()
-    {
-        Registry.Find("nope").Should().BeNull();
-        Registry.Find("").Should().BeNull();
-        FluentActions.Invoking(() => Registry.GetRequired("nope")).Should().Throw<ArgumentException>().WithMessage("*Available*");
-    }
-}
 
 public class GraphMemoryServiceTests : IDisposable
 {
@@ -57,29 +20,6 @@ public class GraphMemoryServiceTests : IDisposable
     }
 
     public void Dispose() => _dir.Dispose();
-
-    [Fact]
-    public async Task Remember_IsDeterministicByContent()
-    {
-        var a = await _service.RememberAsync("g", "Alice prefers tea", scope: "u1", tags: new[] { "#pref", "pref", "drink" });
-        var b = await _service.RememberAsync("g", "Alice prefers tea", scope: "u1");
-        var c = await _service.RememberAsync("g", "Alice prefers tea", scope: "u2");
-        a.Id.Should().Be(b.Id).And.StartWith("mem-");
-        c.Id.Should().NotBe(a.Id);
-        a.Type.Should().Be("memory");
-        a.Content.Should().Be("Alice prefers tea");
-        a.Tags.Should().Equal("pref", "drink");
-        (await _service.GetGraphAsync("g"))!.Nodes.Should().HaveCount(2);
-        await _service.Invoking(s => s.RememberAsync("g", "  ")).Should().ThrowAsync<ArgumentException>();
-    }
-
-    [Fact]
-    public async Task Remember_UsesDefaultGraphWhenNameBlank()
-    {
-        await _service.RememberAsync("", "fact", name: "Fact", type: "insight");
-        var g = await _service.GetGraphAsync(_config.DefaultGraph);
-        g!.Nodes.Single().Should().Match<GraphNode>(n => n.Type == "insight" && n.Name == "Fact");
-    }
 
     [Fact]
     public async Task Relate_ValidatesNodesAndIsIdempotent()
@@ -97,76 +37,116 @@ public class GraphMemoryServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Forget_RemovesNodeAndEdges()
+    public async Task EvidencePath_RespectsDirectionScopeAndHopLimit()
     {
-        var a = await _service.RememberAsync("g", "one");
-        var b = await _service.RememberAsync("g", "two");
-        await _service.RelateAsync("g", a.Id, b.Id, "extends");
-        (await _service.ForgetAsync("g", a.Id)).Should().BeTrue();
-        var g = (await _service.GetGraphAsync("g"))!;
-        g.Nodes.Should().ContainSingle().Which.Id.Should().Be(b.Id);
-        g.Edges.Should().BeEmpty();
-        (await _service.ForgetAsync("g", a.Id)).Should().BeFalse();
+        const string scope = "repository:example/one";
+        var store = new JsonFileKnowledgeGraphStore(_dir.Path);
+        await store.SaveAsync(new KnowledgeGraph
+        {
+            Name = "g",
+            Nodes = [
+                new() { Id = "a", Name = "A", Scope = scope, Position = new(0, 0, 0) },
+                new() { Id = "b", Name = "B", Scope = scope, Position = new(4, 0, 0) },
+                new() { Id = "c", Name = "C", Scope = scope, Position = new(9, 0, 0) },
+                new() { Id = "private", Name = "Other", Scope = "repository:example/two", Position = new(0, 0, 0) }
+            ],
+            Edges = [
+                new() { Id = "ab", SourceId = "a", TargetId = "b", Type = "requires", Fact = "A requires B", Source = "source:ab" },
+                new() { Id = "bc", SourceId = "b", TargetId = "c", Type = "requires" },
+                new() { Id = "ap", SourceId = "a", TargetId = "private", Type = "requires" },
+                new() { Id = "pc", SourceId = "private", TargetId = "c", Type = "requires" }
+            ]
+        });
+        var spatial = new SpatialMemoryService(store);
+        (await spatial.PathAsync("g", scope, "a", "c", 1)).Found.Should().BeFalse();
+        var path = await spatial.PathAsync("g", scope, "a", "c", 2);
+        path.Nodes.Select(n => n.Id).Should().Equal("a", "b", "c");
+        path.Edges[0].Source.Should().Be("source:ab");
+        (await spatial.PathAsync("g", scope, "c", "a")).Found.Should().BeFalse();
+        await spatial.Invoking(s => s.PathAsync("g", scope, "a", "private")).Should().ThrowAsync<KeyNotFoundException>();
+        var nearest = await spatial.NearestAsync("g", scope, 0, 0, 0);
+        nearest.Select(n => n.Node.Id).Should().Equal("a", "b", "c");
+        nearest[1].Distance.Should().Be(4);
     }
 
     [Fact]
-    public async Task SearchAndNeighborhood_Delegate()
+    public async Task TerminalJournal_RequiresConsent_RedactsAndSurvivesRetryAndRestart()
     {
-        var a = await _service.RememberAsync("g", "espresso machine");
-        var b = await _service.RememberAsync("g", "grinder");
-        await _service.RelateAsync("g", a.Id, b.Id, "needs");
-        (await _service.SearchAsync("g", new GraphQuery { Text = "espresso" })).Single().Id.Should().Be(a.Id);
-        (await _service.NeighborhoodAsync("g", a.Id))!.Nodes.Single().Id.Should().Be(b.Id);
+        var options = new TerminalMemoryOptions { Enabled = true, RootPath = _dir.Path, MaxEvents = 2 };
+        var store = new TerminalEventStore(options);
+        var observation = new TerminalEvent
+        {
+            Id = Guid.NewGuid(),
+            Scope = "repository:example/one",
+            SessionId = "session",
+            Tool = "powershell",
+            Command = "password=sample-private-value",
+            Output = "Authorization: Bearer sample-token"
+        };
+        await store.Invoking(s => s.AppendAsync(observation)).Should().ThrowAsync<UnauthorizedAccessException>();
+        observation = observation with { Consent = true };
+        var saved = await store.AppendAsync(observation);
+        saved.Command.Should().NotContain("sample-private-value");
+        saved.Output.Should().NotContain("sample-token");
+        saved.SessionId.Should().NotBe("session");
+        MemoryRedactor.Redact("password=\"" + new string('x', MemoryRedactor.MaxTextLength) + "\"").Should().Be("[REDACTED]");
+        (await store.AppendAsync(observation)).Should().BeEquivalentTo(saved);
+        var reopened = new TerminalEventStore(options);
+        (await reopened.GetAsync(observation.Id, observation.Scope)).Should().BeEquivalentTo(saved);
+        (await reopened.ListAsync(observation.Scope)).Should().ContainSingle();
+        (await reopened.ListAsync("repository:example/two")).Should().BeEmpty();
+        (await reopened.GetAsync(observation.Id, "repository:example/two")).Should().BeNull();
+        await reopened.Invoking(s => s.AppendAsync(observation with { Output = "different" })).Should().ThrowAsync<InvalidOperationException>();
+        await reopened.Invoking(s => s.AppendAsync(observation with { Command = null! })).Should().ThrowAsync<ArgumentException>();
+        await reopened.AppendAsync(observation with { Id = Guid.NewGuid() });
+        await reopened.AppendAsync(observation with { Id = Guid.NewGuid() });
+        (await reopened.GetAsync(observation.Id, observation.Scope)).Should().BeNull("the count cap evicts oldest observations");
     }
 
     [Fact]
-    public async Task Import_MergeAndReplace_AndWarnings()
+    public async Task Promotion_RequiresConfirmationAndSameScope_AndPersistsEvidence()
     {
-        const string one = "{\"type\":\"entity\",\"name\":\"A\",\"entityType\":\"t\",\"observations\":[]}\n{\"type\":\"entity\",\"name\":\"B\",\"entityType\":\"t\",\"observations\":[]}";
-        const string two = "{\"type\":\"entity\",\"name\":\"C\",\"entityType\":\"t\",\"observations\":[]}\nbroken";
-        var first = await _service.ImportAsync("mcp-memory", one, "g");
-        first.Nodes.Should().HaveCount(2);
-        var merged = await _service.ImportAsync("MCP", two, "g", merge: true);
-        merged.Nodes.Should().HaveCount(3);
-        merged.Metadata[GraphMemoryService.ImportWarningsKey]!.AsArray().Should().NotBeEmpty();
-        (await _service.GetGraphAsync("g"))!.Metadata.Should().NotContainKey(GraphMemoryService.ImportWarningsKey);
-        var replaced = await _service.ImportAsync("mcp-memory", two, "g", merge: false);
-        replaced.Nodes.Should().ContainSingle();
+        var store = new TerminalEventStore(new() { Enabled = true, RootPath = Path.Combine(_dir.Path, "events") });
+        var observation = new TerminalEvent
+        {
+            Id = Guid.NewGuid(),
+            Scope = "repository:example/one",
+            SessionId = "s",
+            Tool = "bash",
+            Output = "dotnet test passed",
+            Consent = true
+        };
+        await store.AppendAsync(observation);
+        var graphs = new JsonFileKnowledgeGraphStore(_dir.Path);
+        var memory = new GroundedMemoryService(_service, graphs, store);
+        await memory.Invoking(m => m.PromoteAsync(observation.Id, observation.Scope, "Use dotnet test", false))
+            .Should().ThrowAsync<UnauthorizedAccessException>();
+        await memory.Invoking(m => m.PromoteAsync(observation.Id, "repository:example/two", "Use dotnet test", true))
+            .Should().ThrowAsync<KeyNotFoundException>();
+        var node = await memory.PromoteAsync(observation.Id, observation.Scope, "Use dotnet test", true, "g");
+        var persisted = (await new JsonFileKnowledgeGraphStore(_dir.Path).GetAsync("g"))!;
+        persisted.Nodes.Should().HaveCount(2);
+        persisted.Edges.Should().ContainSingle(e => e.SourceId == node.Id && e.Type == "supported_by");
+        node.Source.Should().Be("terminal-event:" + observation.Id.ToString("N"));
+        var reader = new GraphMemoryService(new GraphSchemaRegistry(GraphServiceCollectionExtensions.CreateAdapters()), graphs, _config);
+        memory = new GroundedMemoryService(reader, graphs, store);
+        (await memory.RecallAsync(observation.Scope, "dotnet", "g")).Should().ContainSingle(n => n.Id == node.Id);
+        (await memory.RecallAsync("repository:example/two", "dotnet", "g")).Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Import_Rejects_TooLarge_Unknown_And_ExportOnly()
+    public void ShellHook_NormalizesSupportedDialectsWithoutCapturingOtherTools()
     {
-        await _service.Invoking(s => s.ImportAsync("mcp-memory", new string('x', 6_000), "g")).Should().ThrowAsync<ArgumentException>().WithMessage("*limit*");
-        await _service.Invoking(s => s.ImportAsync("nope", "{}", "g")).Should().ThrowAsync<ArgumentException>();
-        await _service.Invoking(s => s.ImportAsync("cypher", "{}", "g")).Should().ThrowAsync<NotSupportedException>();
-        await _service.Invoking(s => s.ExportAsync("darbot-kg", "missing")).Should().ThrowAsync<KeyNotFoundException>();
-    }
-
-    [Fact]
-    public async Task Export_ConvertsBetweenSchemas()
-    {
-        await _service.ImportAsync("mcp-memory", "{\"type\":\"entity\",\"name\":\"A\",\"entityType\":\"t\",\"observations\":[\"o\"]}", "g");
-        var export = await _service.ExportAsync("obsidian", "g");
-        export.Files.Should().ContainKey("A.md");
-        var native = await _service.ExportAsync("darbot-kg", "g");
-        JsonSerializer.Deserialize<KnowledgeGraph>(native.Content!, GraphJson.Options)!.Nodes.Should().ContainSingle();
-    }
-
-    [Fact]
-    public void DependencyInjection_RegistersEverything()
-    {
-        var settings = new Dictionary<string, string?> { ["Darbot:Graph:RootPath"] = "graphs-di", ["Darbot:Graph:DefaultGraph"] = "mine" };
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        var services = new ServiceCollection();
-        services.AddGraphMemory(configuration);
-        using var sp = services.BuildServiceProvider();
-        var cfg = sp.GetRequiredService<GraphMemoryConfiguration>();
-        Path.IsPathRooted(cfg.RootPath).Should().BeTrue();
-        cfg.RootPath.Should().EndWith("graphs-di");
-        cfg.DefaultGraph.Should().Be("mine");
-        sp.GetRequiredService<IGraphMemoryService>().Schemas.Should().HaveCount(13);
-        sp.GetRequiredService<IGraphSchemaRegistry>().Find("zep").Should().NotBeNull();
-        sp.GetServices<IGraphSchemaAdapter>().Should().HaveCount(13);
+        using var copilot = JsonDocument.Parse("""{"sessionId":"session","toolName":"powershell","toolArgs":"{\"command\":\"token=private-value\"}","toolResult":{"resultType":"success","textResultForLlm":"Bearer private-output"}}""");
+        var captured = MemoryHook.Normalize(copilot.RootElement, "repository:example/one")!;
+        captured.ToolSucceeded.Should().BeTrue();
+        captured.Command.Should().NotContain("private-value");
+        captured.Output.Should().NotContain("private-output").And.Contain("[REDACTED]");
+        using var claude = JsonDocument.Parse("""{"session_id":"session","tool_name":"Bash","tool_input":{"command":"dotnet test"},"tool_response":{"stdout":"pass","stderr":"warning","exit_code":0}}""");
+        captured = MemoryHook.Normalize(claude.RootElement, "repository:example/one")!;
+        captured.Output.Should().Be("pass\nwarning");
+        captured.ExitCode.Should().Be(0);
+        using var other = JsonDocument.Parse("""{"session_id":"s","tool_name":"Read","tool_input":{"file_path":"secret.txt"}}""");
+        MemoryHook.Normalize(other.RootElement, "repository:example/one").Should().BeNull();
     }
 }

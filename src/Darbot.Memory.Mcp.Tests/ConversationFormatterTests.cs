@@ -45,48 +45,31 @@ public class ConversationFormatterTests
     }
 
     [Fact]
-    public void FormatToMarkdown_WithoutTools_SkipsToolsSection()
+    public void GenerateFileName_ConversationIdsWithSharedPrefix_RemainDistinct()
     {
-        // Arrange
         var formatter = new ConversationFormatter();
-        var turn = new ConversationTurn
+        var timestamp = new DateTime(2024, 6, 25, 17, 30, 45, DateTimeKind.Utc);
+
+        var first = formatter.GenerateFileName(new ConversationTurn
         {
-            ConversationId = "test-123",
+            ConversationId = "concurrent-test-0",
             TurnNumber = 1,
-            UtcTimestamp = new DateTime(2024, 6, 25, 17, 0, 0, DateTimeKind.Utc),
-            Prompt = "Hello",
-            Model = "gpt-4o",
-            Response = "Hi there!",
-            ToolsUsed = Array.Empty<string>()
-        };
-
-        // Act
-        var markdown = formatter.FormatToMarkdown(turn);
-
-        // Assert
-        Assert.DoesNotContain("## Tools Used", markdown);
-    }
-
-    [Fact]
-    public void GenerateFileName_ProducesExpectedFormat()
-    {
-        // Arrange
-        var formatter = new ConversationFormatter("%utc%_%conversationId%_%turn%.md");
-        var turn = new ConversationTurn
-        {
-            ConversationId = "test-conversation-123",
-            TurnNumber = 42,
-            UtcTimestamp = new DateTime(2024, 6, 25, 17, 30, 45, DateTimeKind.Utc),
+            UtcTimestamp = timestamp,
             Prompt = "Hello",
             Model = "gpt-4o",
             Response = "Hi!"
-        };
+        });
+        var second = formatter.GenerateFileName(new ConversationTurn
+        {
+            ConversationId = "concurrent-test-1",
+            TurnNumber = 1,
+            UtcTimestamp = timestamp,
+            Prompt = "Hello",
+            Model = "gpt-4o",
+            Response = "Hi!"
+        });
 
-        // Act
-        var fileName = formatter.GenerateFileName(turn);
-
-        // Assert
-        Assert.Equal("20240625-173045_test-con_042.md", fileName);
+        Assert.NotEqual(first, second);
     }
 
     [Fact]

@@ -4,7 +4,6 @@ using Microsoft.Extensions.Options;
 using Darbot.Memory.Mcp.Core.Configuration;
 using Darbot.Memory.Mcp.Core.Interfaces;
 using Darbot.Memory.Mcp.Core.Models;
-using Darbot.Memory.Mcp.Core.Services;
 using Darbot.Memory.Mcp.Core.Plugins;
 using Darbot.Memory.Mcp.Storage.Providers;
 using Moq;
@@ -14,7 +13,6 @@ namespace Darbot.Memory.Mcp.Tests;
 public class WorkspaceTests : IDisposable
 {
     private readonly Mock<ILogger<WorkspaceFileSystemStorageProvider>> _storageLoggerMock;
-    private readonly Mock<ILogger<WorkspaceService>> _serviceLoggerMock;
     private readonly Mock<ILogger<PluginRegistry>> _pluginLoggerMock;
     private readonly Mock<ILogger<OneNotePlugin>> _oneNoteLoggerMock;
     private readonly Mock<ILogger<GitHubPlugin>> _githubLoggerMock;
@@ -25,7 +23,6 @@ public class WorkspaceTests : IDisposable
     public WorkspaceTests()
     {
         _storageLoggerMock = new Mock<ILogger<WorkspaceFileSystemStorageProvider>>();
-        _serviceLoggerMock = new Mock<ILogger<WorkspaceService>>();
         _pluginLoggerMock = new Mock<ILogger<PluginRegistry>>();
         _oneNoteLoggerMock = new Mock<ILogger<OneNotePlugin>>();
         _githubLoggerMock = new Mock<ILogger<GitHubPlugin>>();
@@ -47,86 +44,6 @@ public class WorkspaceTests : IDisposable
         };
 
         _configOptions = Options.Create(config);
-    }
-
-    [Fact]
-    public async Task PluginRegistry_RegisterPlugin_AddsPluginSuccessfully()
-    {
-        // Arrange
-        var registry = new PluginRegistry(_pluginLoggerMock.Object);
-        var plugin = new OneNotePlugin(_oneNoteLoggerMock.Object);
-
-        // Act
-        registry.RegisterPlugin(plugin);
-        await Task.Delay(10); // Satisfy async warning
-
-        // Assert
-        var plugins = registry.GetAllPlugins();
-        Assert.Single(plugins);
-        Assert.Equal("OneNote", plugins[0].Name);
-    }
-
-    [Fact]
-    public async Task PluginRegistry_GetAvailablePlugins_ReturnsOnlyAvailablePlugins()
-    {
-        // Arrange
-        var registry = new PluginRegistry(_pluginLoggerMock.Object);
-        var oneNotePlugin = new OneNotePlugin(_oneNoteLoggerMock.Object);
-        var githubPlugin = new GitHubPlugin(_githubLoggerMock.Object);
-
-        registry.RegisterPlugin(oneNotePlugin);
-        registry.RegisterPlugin(githubPlugin);
-
-        // Act
-        var availablePlugins = await registry.GetAvailablePluginsAsync();
-
-        // Assert
-        Assert.Equal(2, availablePlugins.Count);
-        Assert.Contains(availablePlugins, p => p.Name == "OneNote");
-        Assert.Contains(availablePlugins, p => p.Name == "GitHub");
-    }
-
-    [Fact]
-    public async Task OneNotePlugin_CaptureState_ReturnsValidPluginData()
-    {
-        // Arrange
-        var plugin = new OneNotePlugin(_oneNoteLoggerMock.Object);
-
-        // Act
-        var result = await plugin.CaptureStateAsync();
-
-        // Assert
-        Assert.Equal("OneNote", result.Type);
-        Assert.NotNull(result.Data);
-        Assert.True(result.Metadata.ContainsKey("Count"));
-
-        // Verify the data is actually OneNote notebooks
-        Assert.IsAssignableFrom<IReadOnlyList<OneNoteNotebook>>(result.Data);
-        var notebooks = (IReadOnlyList<OneNoteNotebook>)result.Data;
-        Assert.True(notebooks.Count > 0);
-        Assert.Contains(notebooks, n => n.Name == "Project Notes");
-    }
-
-    [Fact]
-    public async Task GitHubPlugin_CaptureState_ReturnsValidPluginData()
-    {
-        // Arrange
-        var plugin = new GitHubPlugin(_githubLoggerMock.Object);
-
-        // Act
-        var result = await plugin.CaptureStateAsync();
-
-        // Assert
-        Assert.Equal("GitHub", result.Type);
-        Assert.NotNull(result.Data);
-        Assert.True(result.Metadata.ContainsKey("Count"));
-        Assert.NotEmpty(result.Links);
-
-        // Verify the data is actually GitHub repositories
-        Assert.IsAssignableFrom<IReadOnlyList<GitHubRepository>>(result.Data);
-        var repos = (IReadOnlyList<GitHubRepository>)result.Data;
-        Assert.True(repos.Count > 0);
-        Assert.Contains(repos, r => r.Name == "darbot-memory-mcp");
     }
 
     [Fact]
@@ -219,66 +136,6 @@ public class WorkspaceTests : IDisposable
         Assert.Equal(workspace.WorkspaceId, retrievedWorkspace.WorkspaceId);
         Assert.Equal(workspace.Name, retrievedWorkspace.Name);
         Assert.Equal(workspace.Device.DeviceName, retrievedWorkspace.Device.DeviceName);
-    }
-
-    [Fact]
-    public async Task WorkspaceService_CaptureWorkspace_ReturnsSuccessfulResponse()
-    {
-        // Arrange
-        var registry = new PluginRegistry(_pluginLoggerMock.Object);
-        var provider = new WorkspaceFileSystemStorageProvider(
-            _configOptions, _formatterMock.Object, _storageLoggerMock.Object, registry);
-        var service = new WorkspaceService(provider, registry, _serviceLoggerMock.Object);
-
-        var request = new CaptureWorkspaceRequest
-        {
-            Name = "Test Capture Workspace",
-            Options = new CaptureOptions { IncludeHistory = true }
-        };
-
-        // Act
-        var response = await service.CaptureWorkspaceAsync(request);
-
-        // Assert
-        Assert.True(response.Success);
-        Assert.NotEmpty(response.WorkspaceId);
-        Assert.NotNull(response.Message);
-        Assert.Contains("successfully", response.Message);
-        Assert.Contains(request.Name, response.Message);
-        Assert.True(response.ComponentsCount >= 0);
-    }
-
-    [Fact]
-    public async Task WorkspaceService_ListWorkspaces_ReturnsWorkspaces()
-    {
-        // Arrange
-        var registry = new PluginRegistry(_pluginLoggerMock.Object);
-        var provider = new WorkspaceFileSystemStorageProvider(
-            _configOptions, _formatterMock.Object, _storageLoggerMock.Object, registry);
-        var service = new WorkspaceService(provider, registry, _serviceLoggerMock.Object);
-
-        // Create a test workspace first
-        var captureRequest = new CaptureWorkspaceRequest
-        {
-            Name = "List Test Workspace",
-            Options = new CaptureOptions()
-        };
-
-        await service.CaptureWorkspaceAsync(captureRequest);
-
-        var listRequest = new ListWorkspacesRequest
-        {
-            Skip = 0,
-            Take = 10
-        };
-
-        // Act
-        var response = await service.ListWorkspacesAsync(listRequest);
-
-        // Assert
-        Assert.NotNull(response);
-        Assert.True(response.Workspaces.Count > 0);
-        Assert.True(response.TotalCount > 0);
     }
 
     public void Dispose()

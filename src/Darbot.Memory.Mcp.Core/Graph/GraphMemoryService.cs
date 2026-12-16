@@ -85,6 +85,9 @@ public sealed class GraphMemoryService : IGraphMemoryService
         => _store.SearchNodesAsync(Resolve(graphName), query ?? new GraphQuery(), ct);
 
     public async Task<GraphNode> RememberAsync(string graphName, string text, string? name = null, string? type = null, string? scope = null, IEnumerable<string>? tags = null, CancellationToken ct = default)
+        => await _store.UpsertNodeAsync(Resolve(graphName), CreateMemoryNode(text, name, type, scope, tags), ct).ConfigureAwait(false);
+
+    internal static GraphNode CreateMemoryNode(string text, string? name = null, string? type = null, string? scope = null, IEnumerable<string>? tags = null)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -100,7 +103,7 @@ public sealed class GraphMemoryService : IGraphMemoryService
             Scope = string.IsNullOrWhiteSpace(scope) ? null : scope.Trim(),
             Tags = (tags ?? Enumerable.Empty<string>()).Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim().TrimStart('#')).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
         };
-        return await _store.UpsertNodeAsync(Resolve(graphName), node, ct).ConfigureAwait(false);
+        return node;
     }
 
     public async Task<GraphEdge> RelateAsync(string graphName, string sourceId, string targetId, string type, string? fact = null, CancellationToken ct = default)

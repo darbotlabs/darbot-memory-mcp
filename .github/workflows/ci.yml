@@ -43,7 +43,11 @@ jobs:
       run: dotnet build --configuration Release --no-restore
     
     - name: Run unit tests
-      run: dotnet test --configuration Release --no-build --verbosity normal --logger trx --collect:"XPlat Code Coverage"
+      run: dotnet test --configuration Release --no-build --verbosity normal --logger "trx;LogFileName=ci.trx" --results-directory artifacts/test-results --collect:"XPlat Code Coverage"
+
+    - name: Enforce 64-case test budget
+      shell: pwsh
+      run: ./scripts/pre-commit.ps1 -TestResultsPath artifacts/test-results/ci.trx
     
     - name: Upload test results
       uses: actions/upload-artifact@v4

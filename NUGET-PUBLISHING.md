@@ -1,6 +1,6 @@
 # NuGet Package Publishing Guide
 
-## 📦 Generated NuGet Packages
+## Generated NuGet Packages
 
 The Darbot Memory MCP solution has been configured to produce the following NuGet packages:
 
@@ -25,7 +25,7 @@ The Darbot Memory MCP solution has been configured to produce the following NuGe
 
 ---
 
-## 🚀 Installation Options
+## Installation Options
 
 ### Option 1: Install as Global Tool (Recommended)
 ```bash
@@ -47,7 +47,7 @@ darbot-memory-mcp
 
 ---
 
-## 📤 Publishing to NuGet.org
+## Publishing to NuGet.org
 
 ### Prerequisites
 1. **NuGet.org Account**: Create account at https://nuget.org
@@ -93,7 +93,7 @@ foreach ($package in $packages) {
 
 ---
 
-## 🔄 Version Management
+## Version Management
 
 The project uses **Nerdbank.GitVersioning** for automatic version management:
 
@@ -111,7 +111,7 @@ Edit `version.json`:
 
 ---
 
-## 📋 Package Metadata
+## Package Metadata
 
 All packages include comprehensive metadata:
 - **Authors**: Darbot Labs
@@ -122,7 +122,7 @@ All packages include comprehensive metadata:
 
 ---
 
-## ✅ Post-Publishing Verification
+## Post-Publishing Verification
 
 After publishing to NuGet.org:
 
@@ -133,7 +133,7 @@ After publishing to NuGet.org:
 
 ---
 
-## 🎯 GitHub Copilot CLI Integration
+## GitHub Copilot CLI Integration
 
 Once published to NuGet, users can install and configure the tool:
 
@@ -158,4 +158,4 @@ dotnet tool install -g Darbot.Memory.Mcp.Server
 
 ---
 
-**✨ Ready for enterprise-grade conversational memory in GitHub Copilot CLI!**
+**Ready for enterprise-grade conversational memory in GitHub Copilot CLI!**
