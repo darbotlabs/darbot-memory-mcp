@@ -11,6 +11,8 @@ Darbot Memory MCP is a **Model Context Protocol (MCP) server** that provides ent
 
 Built for production environments, it offers pluggable storage backends, comprehensive health monitoring, and a complete REST API for conversational intelligence platforms.
 
+**Documentation:** [documentation landing page](docs/README.md) or [static preview](docs/index.html).
+
 ---
 
 ## Key Features
